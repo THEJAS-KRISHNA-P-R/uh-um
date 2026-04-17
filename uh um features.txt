@@ -1,0 +1,98 @@
+
+mvp features
+
+1. The Core Loop (Must Work)
+Live Video Feed: A clean webcam view with a transparent HTML5 canvas overlay for graphics.
+
+The "Traffic Light" (Gaze): A simple Green/Red circle that changes instantly when you look away from the camera.
+
+Filler Counter: A large number on screen that increments every time you say "um" or "uh."
+
+Session Timer: A simple stopwatch showing how long the user has been speaking.
+
+The "Final Score": A basic results screen showing one number (0–100) based on your performance.
+
+2. The Technical Minimum
+Face Tracking: Use MediaPipe only for the iris (eyes) and nose (head direction). Ignore complex mouth shapes for now.
+
+Audio Processing: Use Web Speech API exclusively. It is built-in, free, and zero-latency. Skip Whisper for the MVP.
+
+State Management: Use local state (Zustand) to hold the score. Do not build a backend database yet.
+
+3. What to Cut (Save for Version 2)
+Authentication: Don't force judges to "Log In." Add a "Try as Guest" button that jumps straight to the camera.
+
+Heatmaps: These are hard to draw. Just show a text summary: "You looked left 40% of the time."
+
+Sales Mode: Stick to one generic "Presentation Mode" to keep the logic simple.
+
+History: Don't worry about saving past sessions. If they refresh the page, the data is gone. That is fine for a demo.
+
+The "Winning" Demo Script
+Open App -> Click "Start Practice."
+
+Talk for 30 seconds. Deliberately look away and say "Um" to show the HUD reacting.
+
+Click "Stop."
+
+Show the "Sync-Score" screen.
+
+Done.
+
+
+
+
+
+
+full features
+
+
+
+
+
+What Sync-Sense Does
+Acts as a real-time AI "smart mirror" for practicing public speaking and interviews.
+
+Uses your webcam and microphone to analyze confidence, body language, and speech clarity instantly.
+
+Provides immediate, private feedback to correct mistakes while you are still speaking.
+
+The Features
+Live HUD: Transparent overlay on your video feed showing real-time metrics like a video game.
+
+Gaze Tracker: Visual red/green indicator showing if you are looking at the camera or looking away.
+
+Filler Counter: Detects and counts "um," "uh," and "like" instantly to help break bad speech habits.
+
+Posture Alert: Monitors shoulder alignment and warns you if you slouch or lean back too far.
+
+Speech Speedometer: Tracks words per minute to warn if you are talking too fast (nervous) or too slow.
+
+Monotone Detector: Analyzes voice pitch to ensure you are speaking with emotion rather than sounding robotic.
+
+Sync-Score: Generates a final score (0–100) combining confidence, clarity, and body language for easy tracking.
+
+Heatmaps: Visualizes exactly where your eyes focused during the session to improve camera presence.
+
+Privacy First: Runs all AI processing locally on your device; no video ever gets sent to a server.
+
+
+
+Firebase configuration file lib\firebase_options.dart generated successfully with the following Firebase apps:
+
+Platform  Firebase App Id
+web       1:553304998844:web:ccfda626e534a4b7ae21b9
+android   1:553304998844:android:99b81b6e3e5099f9ae21b9
+ios       1:553304998844:ios:36831003af2a222dae21b9
+windows   1:553304998844:web:26f6edeb6b06f666ae21b9
+
+Learn more about using this file and next steps from the documentation:
+ > https://firebase.google.com/docs/flutter/setup
+PS C:\Users\USER\Desktop\cce map> 
+
+
+
+
+
+
+

@@ -1,0 +1,2357 @@
+
+# SYNC-SENSE MVP: 
+## CRITICAL INSTRUCTIONS — READ BEFORE PROCEEDING
+You are to build a complete, production-quality web application called **Sync-Sense** from scratch. This is a local-first "Smart Mirror" for public speaking practice using real-time AI analysis.
+### 🚫 ABSOLUTE PROHIBITIONS
+- **Do NOT write placeholder comments** such as `// implementation goes here`, `// TODO`, `// add logic`, or `// code goes here`. Every function body must contain complete, working code.
+- **Do NOT skip any file.** Every file listed in the structure must be created with full implementation.
+- **Do NOT use `any` type in TypeScript.** All types must be explicitly defined.
+- **Do NOT combine unrelated logic.** Respect the modular architecture strictly.
+### ✅ MANDATORY REQUIREMENTS
+- Write **complete, executable code** for every file.
+- Follow the **exact folder structure** specified below.
+- Implement **all error handling** for edge cases.
+- Use **TypeScript strict mode** with explicit interfaces.
+---
+## PHASE 1: PROJECT INITIALIZATION
+You are to initialize the project with the following commands. Execute these conceptually and create the resulting configuration files:
+```bash
+npm create vite@latest sync-sense -- --template react-ts
+cd sync-sense
+npm install zustand framer-motion @mediapipe/tasks-vision
+npm install -D tailwindcss postcss autoprefixer @types/dom-speech-recognition
+npx tailwindcss init -p
+```
+---
+## PHASE 2: FOLDER STRUCTURE
+You are to create the following **exact** folder structure. Do not deviate:
+```
+src/
+├── components/
+│ ├── HUD/
+│ │ ├── GazeLight.tsx
+│ │ ├── FillerCounter.tsx
+│ │ ├── HUDPanel.tsx
+│ │ └── index.ts
+│ ├── VideoMirror.tsx
+│ ├── PermissionGate.tsx
+│ ├── PopOutButton.tsx
+│ └── App.tsx
+├── hooks/
+│ ├── ai/
+│ │ ├── useFaceMesh.ts
+│ │ ├── useSpeechRec.ts
+│ │ └── index.ts
+│ ├── useAnalysisEngine.ts
+│ ├── useCamera.ts
+│ └── usePictureInPicture.ts
+├── store/
+│ ├── useSyncStore.ts
+│ └── types.ts
+├── types/
+│ ├── mediapipe.ts
+│ ├── speech.ts
+│ └── index.ts
+├── utils/
+│ ├── gazeCalculator.ts
+│ ├── fillerDetector.ts
+│ └── browserSupport.ts
+├── constants/
+│ └── index.ts
+├── main.tsx
+├── index.css
+└── vite-env.d.ts
+```
+---
+## PHASE 3: TYPE DEFINITIONS
+### File: `src/types/mediapipe.ts`
+You are to define all MediaPipe-related TypeScript interfaces:
+```typescript
+// filepath: src/types/mediapipe.ts
+import type { FaceLandmarkerResult, NormalizedLandmark } from '@mediapipe/tasks-vision';
+export interface FaceLandmarkPoint {
+  x: number;
+  y: number;
+  z: number;
+}
+export interface EyeLandmarks {
+  leftIris: FaceLandmarkPoint;
+  rightIris: FaceLandmarkPoint;
+  leftEyeInner: FaceLandmarkPoint;
+  leftEyeOuter: FaceLandmarkPoint;
+  rightEyeInner: FaceLandmarkPoint;
+  rightEyeOuter: FaceLandmarkPoint;
+}
+export interface GazeAnalysis {
+  isLookingAtCamera: boolean;
+  leftEyeRatio: number;
+  rightEyeRatio: number;
+  confidence: number;
+}
+export interface FaceMeshState {
+  isLoading: boolean;
+  isRunning: boolean;
+  error: string | null;
+  landmarks: NormalizedLandmark[] | null;
+  gazeAnalysis: GazeAnalysis | null;
+}
+export type { FaceLandmarkerResult, NormalizedLandmark };
+```
+### File: `src/types/speech.ts`
+You are to define all Speech Recognition TypeScript interfaces:
+```typescript
+// filepath: src/types/speech.ts
+export interface FillerWordMatch {
+  word: string;
+  timestamp: number;
+}
+export interface SpeechAnalysis {
+  transcript: string;
+  interimTranscript: string;
+  fillerWords: FillerWordMatch[];
+  fillerCount: number;
+  isListening: boolean;
+}
+export interface SpeechRecState {
+  isSupported: boolean;
+  isListening: boolean;
+  error: string | null;
+  transcript: string;
+  interimTranscript: string;
+  fillerWords: FillerWordMatch[];
+  totalFillerCount: number;
+}
+export interface WebkitSpeechRecognition extends EventTarget {
+  continuous: boolean;
+  interimResults: boolean;
+  lang: string;
+  start(): void;
+  stop(): void;
+  abort(): void;
+  onerror: ((event: SpeechRecognitionErrorEvent) => void) | null;
+  onresult: ((event: SpeechRecognitionEvent) => void) | null;
+  onend: (() => void) | null;
+  onstart: (() => void) | null;
+}
+declare global {
+  interface Window {
+    webkitSpeechRecognition: new () => WebkitSpeechRecognition;
+    SpeechRecognition: new () => WebkitSpeechRecognition;
+  }
+}
+```
+### File: `src/types/index.ts`
+```typescript
+// filepath: src/types/index.ts
+export * from './mediapipe';
+export * from './speech';
+export type CameraPermissionState = 'prompt' | 'granted' | 'denied' | 'unsupported';
+export interface CameraState {
+  stream: MediaStream | null;
+  permissionState: CameraPermissionState;
+  error: string | null;
+  isInitializing: boolean;
+}
+export interface AppState {
+  isSessionActive: boolean;
+  sessionStartTime: number | null;
+  isPipSupported: boolean;
+  isPipActive: boolean;
+}
+```
+### File: `src/store/types.ts`
+You are to define the complete Zustand store type:
+```typescript
+// filepath: src/store/types.ts
+import type {
+  GazeAnalysis,
+  FillerWordMatch,
+  CameraPermissionState
+} from '../types';
+export interface GazeSlice {
+  isLookingAtCamera: boolean;
+  gazeConfidence: number;
+  leftEyeRatio: number;
+  rightEyeRatio: number;
+  setGazeAnalysis: (analysis: GazeAnalysis | null) => void;
+}
+export interface FillerSlice {
+  fillerWords: FillerWordMatch[];
+  totalFillerCount: number;
+  currentTranscript: string;
+  interimTranscript: string;
+  addFillerWord: (word: FillerWordMatch) => void;
+  setTranscript: (transcript: string, interim: string) => void;
+  resetFillerCount: () => void;
+}
+export interface CameraSlice {
+  permissionState: CameraPermissionState;
+  cameraError: string | null;
+  isInitializing: boolean;
+  setPermissionState: (state: CameraPermissionState) => void;
+  setCameraError: (error: string | null) => void;
+  setIsInitializing: (isInitializing: boolean) => void;
+}
+export interface SessionSlice {
+  isSessionActive: boolean;
+  sessionStartTime: number | null;
+  startSession: () => void;
+  endSession: () => void;
+}
+export interface AIStatusSlice {
+  isFaceMeshLoading: boolean;
+  isFaceMeshRunning: boolean;
+  faceMeshError: string | null;
+  isSpeechListening: boolean;
+  speechError: string | null;
+  setFaceMeshStatus: (loading: boolean, running: boolean, error: string | null) => void;
+  setSpeechStatus: (listening: boolean, error: string | null) => void;
+}
+export type SyncStore = GazeSlice & FillerSlice & CameraSlice & SessionSlice & AIStatusSlice;
+```
+---
+## PHASE 4: ZUSTAND STORE IMPLEMENTATION
+### File: `src/store/useSyncStore.ts`
+You are to implement the complete Zustand store with all slices:
+```typescript
+// filepath: src/store/useSyncStore.ts
+import { create } from 'zustand';
+import { devtools, subscribeWithSelector } from 'zustand/middleware';
+import type { SyncStore } from './types';
+import type { GazeAnalysis, FillerWordMatch, CameraPermissionState } from '../types';
+export const useSyncStore = create<SyncStore>()(
+  devtools(
+    subscribeWithSelector((set, get) => ({
+      // Gaze Slice
+      isLookingAtCamera: false,
+      gazeConfidence: 0,
+      leftEyeRatio: 0.5,
+      rightEyeRatio: 0.5,
+      setGazeAnalysis: (analysis: GazeAnalysis | null) => {
+        if (analysis === null) {
+          set({
+            isLookingAtCamera: false,
+            gazeConfidence: 0,
+            leftEyeRatio: 0.5,
+            rightEyeRatio: 0.5,
+          });
+        } else {
+          set({
+            isLookingAtCamera: analysis.isLookingAtCamera,
+            gazeConfidence: analysis.confidence,
+            leftEyeRatio: analysis.leftEyeRatio,
+            rightEyeRatio: analysis.rightEyeRatio,
+          });
+        }
+      },
+      // Filler Slice
+      fillerWords: [],
+      totalFillerCount: 0,
+      currentTranscript: '',
+      interimTranscript: '',
+      addFillerWord: (word: FillerWordMatch) => {
+        set((state) => ({
+          fillerWords: [...state.fillerWords, word],
+          totalFillerCount: state.totalFillerCount + 1,
+        }));
+      },
+      setTranscript: (transcript: string, interim: string) => {
+        set({
+          currentTranscript: transcript,
+          interimTranscript: interim,
+        });
+      },
+      resetFillerCount: () => {
+        set({
+          fillerWords: [],
+          totalFillerCount: 0,
+          currentTranscript: '',
+          interimTranscript: '',
+        });
+      },
+      // Camera Slice
+      permissionState: 'prompt' as CameraPermissionState,
+      cameraError: null,
+      isInitializing: false,
+      setPermissionState: (state: CameraPermissionState) => {
+        set({ permissionState: state });
+      },
+      setCameraError: (error: string | null) => {
+        set({ cameraError: error });
+      },
+      setIsInitializing: (isInitializing: boolean) => {
+        set({ isInitializing });
+      },
+      // Session Slice
+      isSessionActive: false,
+      sessionStartTime: null,
+      startSession: () => {
+        const currentState = get();
+        currentState.resetFillerCount();
+        set({
+          isSessionActive: true,
+          sessionStartTime: Date.now(),
+        });
+      },
+      endSession: () => {
+        set({
+          isSessionActive: false,
+          sessionStartTime: null,
+        });
+      },
+      // AI Status Slice
+      isFaceMeshLoading: false,
+      isFaceMeshRunning: false,
+      faceMeshError: null,
+      isSpeechListening: false,
+      speechError: null,
+      setFaceMeshStatus: (loading: boolean, running: boolean, error: string | null) => {
+        set({
+          isFaceMeshLoading: loading,
+          isFaceMeshRunning: running,
+          faceMeshError: error,
+        });
+      },
+      setSpeechStatus: (listening: boolean, error: string | null) => {
+        set({
+          isSpeechListening: listening,
+          speechError: error,
+        });
+      },
+    })),
+    { name: 'sync-sense-store' }
+  )
+);
+export type { SyncStore };
+```
+---
+## PHASE 5: UTILITY FUNCTIONS
+### File: `src/constants/index.ts`
+```typescript
+// filepath: src/constants/index.ts
+export const MEDIAPIPE_WASM_PATH = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm';
+export const FACE_LANDMARKER_MODEL_PATH = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
+// MediaPipe Face Mesh Landmark Indices
+export const LANDMARK_INDICES = {
+  // Left eye
+  LEFT_EYE_INNER: 133,
+  LEFT_EYE_OUTER: 33,
+  LEFT_IRIS_CENTER: 468,
+ 
+  // Right eye
+  RIGHT_EYE_INNER: 362,
+  RIGHT_EYE_OUTER: 263,
+  RIGHT_IRIS_CENTER: 473,
+} as const;
+// Gaze detection thresholds
+export const GAZE_THRESHOLDS = {
+  MIN_RATIO: 0.35,
+  MAX_RATIO: 0.65,
+  CONFIDENCE_THRESHOLD: 0.7,
+} as const;
+// Filler words to detect
+export const FILLER_WORDS = ['um', 'uh', 'like', 'you know', 'basically', 'actually', 'literally', 'so', 'well'] as const;
+export const FILLER_REGEX = new RegExp(
+  `\\b(${FILLER_WORDS.join('|')})\\b`,
+  'gi'
+);
+```
+### File: `src/utils/browserSupport.ts`
+You are to implement browser compatibility checks:
+```typescript
+// filepath: src/utils/browserSupport.ts
+export interface BrowserSupport {
+  camera: boolean;
+  speechRecognition: boolean;
+  pictureInPicture: boolean;
+  webGL: boolean;
+}
+export function checkBrowserSupport(): BrowserSupport {
+  const camera = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+ 
+  const speechRecognition = !!(
+    window.SpeechRecognition ||
+    window.webkitSpeechRecognition
+  );
+ 
+  const pictureInPicture = 'documentPictureInPicture' in window;
+ 
+  let webGL = false;
+  try {
+    const canvas = document.createElement('canvas');
+    webGL = !!(
+      canvas.getContext('webgl') ||
+      canvas.getContext('experimental-webgl')
+    );
+  } catch {
+    webGL = false;
+  }
+ 
+  return {
+    camera,
+    speechRecognition,
+    pictureInPicture,
+    webGL,
+  };
+}
+export function getSpeechRecognitionConstructor(): (new () => SpeechRecognition) | null {
+  if (window.SpeechRecognition) {
+    return window.SpeechRecognition;
+  }
+  if (window.webkitSpeechRecognition) {
+    return window.webkitSpeechRecognition;
+  }
+  return null;
+}
+export function getUnsupportedFeatures(): string[] {
+  const support = checkBrowserSupport();
+  const unsupported: string[] = [];
+ 
+  if (!support.camera) unsupported.push('Camera access');
+  if (!support.webGL) unsupported.push('WebGL (required for AI processing)');
+ 
+  return unsupported;
+}
+```
+### File: `src/utils/gazeCalculator.ts`
+You are to implement the gaze calculation logic:
+```typescript
+// filepath: src/utils/gazeCalculator.ts
+import type { NormalizedLandmark } from '@mediapipe/tasks-vision';
+import type { GazeAnalysis, EyeLandmarks, FaceLandmarkPoint } from '../types';
+import { LANDMARK_INDICES, GAZE_THRESHOLDS } from '../constants';
+function landmarkToPoint(landmark: NormalizedLandmark): FaceLandmarkPoint {
+  return {
+    x: landmark.x,
+    y: landmark.y,
+    z: landmark.z ?? 0,
+  };
+}
+function calculateDistance(p1: FaceLandmarkPoint, p2: FaceLandmarkPoint): number {
+  return Math.sqrt(
+    Math.pow(p2.x - p1.x, 2) +
+    Math.pow(p2.y - p1.y, 2)
+  );
+}
+function calculateIrisRatio(
+  iris: FaceLandmarkPoint,
+  innerCorner: FaceLandmarkPoint,
+  outerCorner: FaceLandmarkPoint
+): number {
+  const eyeWidth = calculateDistance(innerCorner, outerCorner);
+  if (eyeWidth === 0) return 0.5;
+ 
+  const irisToInner = calculateDistance(iris, innerCorner);
+  const ratio = irisToInner / eyeWidth;
+ 
+  return Math.max(0, Math.min(1, ratio));
+}
+export function extractEyeLandmarks(landmarks: NormalizedLandmark[]): EyeLandmarks | null {
+  if (landmarks.length < 478) {
+    return null;
+  }
+ 
+  try {
+    return {
+      leftIris: landmarkToPoint(landmarks[LANDMARK_INDICES.LEFT_IRIS_CENTER]),
+      rightIris: landmarkToPoint(landmarks[LANDMARK_INDICES.RIGHT_IRIS_CENTER]),
+      leftEyeInner: landmarkToPoint(landmarks[LANDMARK_INDICES.LEFT_EYE_INNER]),
+      leftEyeOuter: landmarkToPoint(landmarks[LANDMARK_INDICES.LEFT_EYE_OUTER]),
+      rightEyeInner: landmarkToPoint(landmarks[LANDMARK_INDICES.RIGHT_EYE_INNER]),
+      rightEyeOuter: landmarkToPoint(landmarks[LANDMARK_INDICES.RIGHT_EYE_OUTER]),
+    };
+  } catch {
+    return null;
+  }
+}
+export function analyzeGaze(landmarks: NormalizedLandmark[]): GazeAnalysis | null {
+  const eyeLandmarks = extractEyeLandmarks(landmarks);
+ 
+  if (!eyeLandmarks) {
+    return null;
+  }
+ 
+  const leftEyeRatio = calculateIrisRatio(
+    eyeLandmarks.leftIris,
+    eyeLandmarks.leftEyeInner,
+    eyeLandmarks.leftEyeOuter
+  );
+ 
+  const rightEyeRatio = calculateIrisRatio(
+    eyeLandmarks.rightIris,
+    eyeLandmarks.rightEyeInner,
+    eyeLandmarks.rightEyeOuter
+  );
+ 
+  const isLeftCentered =
+    leftEyeRatio >= GAZE_THRESHOLDS.MIN_RATIO &&
+    leftEyeRatio <= GAZE_THRESHOLDS.MAX_RATIO;
+   
+  const isRightCentered =
+    rightEyeRatio >= GAZE_THRESHOLDS.MIN_RATIO &&
+    rightEyeRatio <= GAZE_THRESHOLDS.MAX_RATIO;
+ 
+  const isLookingAtCamera = isLeftCentered && isRightCentered;
+ 
+  const leftConfidence = 1 - Math.abs(leftEyeRatio - 0.5) * 2;
+  const rightConfidence = 1 - Math.abs(rightEyeRatio - 0.5) * 2;
+  const confidence = (leftConfidence + rightConfidence) / 2;
+ 
+  return {
+    isLookingAtCamera,
+    leftEyeRatio,
+    rightEyeRatio,
+    confidence,
+  };
+}
+```
+### File: `src/utils/fillerDetector.ts`
+You are to implement the filler word detection logic:
+```typescript
+// filepath: src/utils/fillerDetector.ts
+import type { FillerWordMatch } from '../types';
+import { FILLER_REGEX } from '../constants';
+export function detectFillerWords(text: string): FillerWordMatch[] {
+  const matches: FillerWordMatch[] = [];
+  const timestamp = Date.now();
+ 
+  const normalizedText = text.toLowerCase();
+  let match: RegExpExecArray | null;
+ 
+  const regex = new RegExp(FILLER_REGEX.source, FILLER_REGEX.flags);
+ 
+  while ((match = regex.exec(normalizedText)) !== null) {
+    matches.push({
+      word: match[0].toLowerCase(),
+      timestamp,
+    });
+  }
+ 
+  return matches;
+}
+export function countFillerWordsInText(text: string): number {
+  const matches = text.toLowerCase().match(FILLER_REGEX);
+  return matches ? matches.length : 0;
+}
+export function getFillerWordStats(fillerWords: FillerWordMatch[]): Record<string, number> {
+  const stats: Record<string, number> = {};
+ 
+  for (const { word } of fillerWords) {
+    const normalizedWord = word.toLowerCase();
+    stats[normalizedWord] = (stats[normalizedWord] || 0) + 1;
+  }
+ 
+  return stats;
+}
+```
+---
+## PHASE 6: AI HOOKS IMPLEMENTATION
+### File: `src/hooks/ai/useFaceMesh.ts`
+You are to implement the complete MediaPipe Face Landmarker hook:
+```typescript
+// filepath: src/hooks/ai/useFaceMesh.ts
+import { useEffect, useRef, useCallback, useState } from 'react';
+import { FaceLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
+import type { NormalizedLandmark } from '@mediapipe/tasks-vision';
+import { MEDIAPIPE_WASM_PATH, FACE_LANDMARKER_MODEL_PATH } from '../../constants';
+import { analyzeGaze } from '../../utils/gazeCalculator';
+import type { GazeAnalysis } from '../../types';
+interface UseFaceMeshOptions {
+  videoElement: HTMLVideoElement | null;
+  enabled: boolean;
+  onGazeUpdate?: (analysis: GazeAnalysis | null) => void;
+  onLandmarksUpdate?: (landmarks: NormalizedLandmark[] | null) => void;
+}
+interface UseFaceMeshReturn {
+  isLoading: boolean;
+  isRunning: boolean;
+  error: string | null;
+  landmarks: NormalizedLandmark[] | null;
+  gazeAnalysis: GazeAnalysis | null;
+  start: () => void;
+  stop: () => void;
+}
+export function useFaceMesh({
+  videoElement,
+  enabled,
+  onGazeUpdate,
+  onLandmarksUpdate,
+}: UseFaceMeshOptions): UseFaceMeshReturn {
+  const [isLoading, setIsLoading] = useState(false);
+  const [isRunning, setIsRunning] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [landmarks, setLandmarks] = useState<NormalizedLandmark[] | null>(null);
+  const [gazeAnalysis, setGazeAnalysis] = useState<GazeAnalysis | null>(null);
+ 
+  const faceLandmarkerRef = useRef<FaceLandmarker | null>(null);
+  const animationFrameRef = useRef<number | null>(null);
+  const lastVideoTimeRef = useRef<number>(-1);
+  const initializeFaceLandmarker = useCallback(async () => {
+    if (faceLandmarkerRef.current) return;
+   
+    setIsLoading(true);
+    setError(null);
+   
+    try {
+      const vision = await FilesetResolver.forVisionTasks(MEDIAPIPE_WASM_PATH);
+     
+      faceLandmarkerRef.current = await FaceLandmarker.createFromOptions(vision, {
+        baseOptions: {
+          modelAssetPath: FACE_LANDMARKER_MODEL_PATH,
+          delegate: 'GPU',
+        },
+        runningMode: 'VIDEO',
+        numFaces: 1,
+        outputFaceBlendshapes: false,
+        outputFacialTransformationMatrixes: false,
+      });
+     
+      setIsLoading(false);
+    } catch (err) {
+      const errorMessage = err instanceof Error ? err.message : 'Failed to initialize Face Landmarker';
+      setError(errorMessage);
+      setIsLoading(false);
+    }
+  }, []);
+  const processFrame = useCallback(() => {
+    if (!faceLandmarkerRef.current || !videoElement || !isRunning) {
+      return;
+    }
+   
+    if (videoElement.readyState < 2) {
+      animationFrameRef.current = requestAnimationFrame(processFrame);
+      return;
+    }
+   
+    const currentTime = videoElement.currentTime;
+    if (currentTime !== lastVideoTimeRef.current) {
+      lastVideoTimeRef.current = currentTime;
+     
+      try {
+        const results = faceLandmarkerRef.current.detectForVideo(
+          videoElement,
+          performance.now()
+        );
+       
+        if (results.faceLandmarks && results.faceLandmarks.length > 0) {
+          const faceLandmarks = results.faceLandmarks[0];
+          setLandmarks(faceLandmarks);
+          onLandmarksUpdate?.(faceLandmarks);
+         
+          const gaze = analyzeGaze(faceLandmarks);
+          setGazeAnalysis(gaze);
+          onGazeUpdate?.(gaze);
+        } else {
+          setLandmarks(null);
+          setGazeAnalysis(null);
+          onLandmarksUpdate?.(null);
+          onGazeUpdate?.(null);
+        }
+      } catch (err) {
+        console.error('Face detection error:', err);
+      }
+    }
+   
+    animationFrameRef.current = requestAnimationFrame(processFrame);
+  }, [videoElement, isRunning, onGazeUpdate, onLandmarksUpdate]);
+  const start = useCallback(() => {
+    if (!faceLandmarkerRef.current || !videoElement) return;
+    setIsRunning(true);
+  }, [videoElement]);
+  const stop = useCallback(() => {
+    setIsRunning(false);
+    if (animationFrameRef.current) {
+      cancelAnimationFrame(animationFrameRef.current);
+      animationFrameRef.current = null;
+    }
+    setLandmarks(null);
+    setGazeAnalysis(null);
+  }, []);
+  useEffect(() => {
+    if (enabled) {
+      initializeFaceLandmarker();
+    }
+   
+    return () => {
+      if (animationFrameRef.current) {
+        cancelAnimationFrame(animationFrameRef.current);
+      }
+    };
+  }, [enabled, initializeFaceLandmarker]);
+  useEffect(() => {
+    if (isRunning && videoElement && faceLandmarkerRef.current) {
+      animationFrameRef.current = requestAnimationFrame(processFrame);
+    }
+   
+    return () => {
+      if (animationFrameRef.current) {
+        cancelAnimationFrame(animationFrameRef.current);
+        animationFrameRef.current = null;
+      }
+    };
+  }, [isRunning, videoElement, processFrame]);
+  useEffect(() => {
+    return () => {
+      if (faceLandmarkerRef.current) {
+        faceLandmarkerRef.current.close();
+        faceLandmarkerRef.current = null;
+      }
+    };
+  }, []);
+  return {
+    isLoading,
+    isRunning,
+    error,
+    landmarks,
+    gazeAnalysis,
+    start,
+    stop,
+  };
+}
+```
+### File: `src/hooks/ai/useSpeechRec.ts`
+You are to implement the complete Web Speech API hook:
+```typescript
+// filepath: src/hooks/ai/useSpeechRec.ts
+import { useEffect, useRef, useCallback, useState } from 'react';
+import { getSpeechRecognitionConstructor } from '../../utils/browserSupport';
+import { detectFillerWords } from '../../utils/fillerDetector';
+import type { FillerWordMatch } from '../../types';
+interface UseSpeechRecOptions {
+  enabled: boolean;
+  language?: string;
+  onTranscript?: (transcript: string, interim: string) => void;
+  onFillerDetected?: (fillers: FillerWordMatch[]) => void;
+}
+interface UseSpeechRecReturn {
+  isSupported: boolean;
+  isListening: boolean;
+  error: string | null;
+  transcript: string;
+  interimTranscript: string;
+  start: () => void;
+  stop: () => void;
+  resetTranscript: () => void;
+}
+export function useSpeechRec({
+  enabled,
+  language = 'en-US',
+  onTranscript,
+  onFillerDetected,
+}: UseSpeechRecOptions): UseSpeechRecReturn {
+  const [isSupported] = useState(() => getSpeechRecognitionConstructor() !== null);
+  const [isListening, setIsListening] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [transcript, setTranscript] = useState('');
+  const [interimTranscript, setInterimTranscript] = useState('');
+ 
+  const recognitionRef = useRef<SpeechRecognition | null>(null);
+  const processedTextRef = useRef<string>('');
+  const initializeRecognition = useCallback(() => {
+    if (recognitionRef.current) return;
+   
+    const SpeechRecognitionClass = getSpeechRecognitionConstructor();
+    if (!SpeechRecognitionClass) {
+      setError('Speech recognition is not supported in this browser');
+      return;
+    }
+   
+    const recognition = new SpeechRecognitionClass();
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.lang = language;
+   
+    recognition.onstart = () => {
+      setIsListening(true);
+      setError(null);
+    };
+   
+    recognition.onend = () => {
+      setIsListening(false);
+      if (enabled && recognitionRef.current) {
+        try {
+          recognition.start();
+        } catch {
+          // Ignore errors when restarting
+        }
+      }
+    };
+   
+    recognition.onerror = (event: SpeechRecognitionErrorEvent) => {
+      if (event.error === 'no-speech') {
+        return;
+      }
+      if (event.error === 'aborted') {
+        return;
+      }
+      setError(`Speech recognition error: ${event.error}`);
+      setIsListening(false);
+    };
+   
+    recognition.onresult = (event: SpeechRecognitionEvent) => {
+      let finalTranscript = '';
+      let currentInterim = '';
+     
+      for (let i = 0; i < event.results.length; i++) {
+        const result = event.results[i];
+        if (result.isFinal) {
+          finalTranscript += result[0].transcript + ' ';
+        } else {
+          currentInterim += result[0].transcript;
+        }
+      }
+     
+      const fullTranscript = (transcript + finalTranscript).trim();
+      setTranscript(fullTranscript);
+      setInterimTranscript(currentInterim);
+      onTranscript?.(fullTranscript, currentInterim);
+     
+      const newText = finalTranscript.trim();
+      if (newText && newText !== processedTextRef.current) {
+        const fillers = detectFillerWords(newText);
+        if (fillers.length > 0) {
+          onFillerDetected?.(fillers);
+        }
+        processedTextRef.current = newText;
+      }
+    };
+   
+    recognitionRef.current = recognition;
+  }, [language, enabled, transcript, onTranscript, onFillerDetected]);
+  const start = useCallback(() => {
+    if (!recognitionRef.current) {
+      initializeRecognition();
+    }
+   
+    if (recognitionRef.current && !isListening) {
+      try {
+        recognitionRef.current.start();
+      } catch (err) {
+        if (err instanceof Error && err.message.includes('already started')) {
+          return;
+        }
+        setError('Failed to start speech recognition');
+      }
+    }
+  }, [initializeRecognition, isListening]);
+  const stop = useCallback(() => {
+    if (recognitionRef.current && isListening) {
+      recognitionRef.current.stop();
+      setIsListening(false);
+    }
+  }, [isListening]);
+  const resetTranscript = useCallback(() => {
+    setTranscript('');
+    setInterimTranscript('');
+    processedTextRef.current = '';
+  }, []);
+  useEffect(() => {
+    if (enabled && isSupported) {
+      initializeRecognition();
+    }
+   
+    return () => {
+      if (recognitionRef.current) {
+        recognitionRef.current.abort();
+        recognitionRef.current = null;
+      }
+    };
+  }, [enabled, isSupported, initializeRecognition]);
+  return {
+    isSupported,
+    isListening,
+    error,
+    transcript,
+    interimTranscript,
+    start,
+    stop,
+    resetTranscript,
+  };
+}
+```
+### File: `src/hooks/ai/index.ts`
+```typescript
+// filepath: src/hooks/ai/index.ts
+export { useFaceMesh } from './useFaceMesh';
+export { useSpeechRec } from './useSpeechRec';
+```
+---
+## PHASE 7: ORCHESTRATION HOOKS
+### File: `src/hooks/useCamera.ts`
+You are to implement the camera management hook:
+```typescript
+// filepath: src/hooks/useCamera.ts
+import { useState, useEffect, useCallback, useRef } from 'react';
+import type { CameraPermissionState } from '../types';
+interface UseCameraOptions {
+  autoStart?: boolean;
+  videoConstraints?: MediaTrackConstraints;
+}
+interface UseCameraReturn {
+  stream: MediaStream | null;
+  permissionState: CameraPermissionState;
+  error: string | null;
+  isInitializing: boolean;
+  requestPermission: () => Promise<void>;
+  stopCamera: () => void;
+}
+export function useCamera({
+  autoStart = false,
+  videoConstraints = {
+    width: { ideal: 1280 },
+    height: { ideal: 720 },
+    facingMode: 'user',
+  },
+}: UseCameraOptions = {}): UseCameraReturn {
+  const [stream, setStream] = useState<MediaStream | null>(null);
+  const [permissionState, setPermissionState] = useState<CameraPermissionState>('prompt');
+  const [error, setError] = useState<string | null>(null);
+  const [isInitializing, setIsInitializing] = useState(false);
+ 
+  const streamRef = useRef<MediaStream | null>(null);
+  const checkPermissionStatus = useCallback(async () => {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setPermissionState('unsupported');
+      setError('Camera access is not supported in this browser');
+      return;
+    }
+   
+    try {
+      const permissionStatus = await navigator.permissions.query({
+        name: 'camera' as PermissionName
+      });
+     
+      setPermissionState(permissionStatus.state as CameraPermissionState);
+     
+      permissionStatus.onchange = () => {
+        setPermissionState(permissionStatus.state as CameraPermissionState);
+      };
+    } catch {
+      setPermissionState('prompt');
+    }
+  }, []);
+  const requestPermission = useCallback(async () => {
+    if (permissionState === 'unsupported') {
+      return;
+    }
+   
+    setIsInitializing(true);
+    setError(null);
+   
+    try {
+      const mediaStream = await navigator.mediaDevices.getUserMedia({
+        video: videoConstraints,
+        audio: false,
+      });
+     
+      streamRef.current = mediaStream;
+      setStream(mediaStream);
+      setPermissionState('granted');
+    } catch (err) {
+      if (err instanceof Error) {
+        if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
+          setPermissionState('denied');
+          setError('Camera permission was denied. Please allow camera access in your browser settings.');
+        } else if (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError') {
+          setError('No camera found. Please connect a camera and try again.');
+        } else if (err.name === 'NotReadableError' || err.name === 'TrackStartError') {
+          setError('Camera is in use by another application. Please close other apps using the camera.');
+        } else {
+          setError(`Camera error: ${err.message}`);
+        }
+      } else {
+        setError('An unknown error occurred while accessing the camera.');
+      }
+    } finally {
+      setIsInitializing(false);
+    }
+  }, [permissionState, videoConstraints]);
+  const stopCamera = useCallback(() => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach(track => track.stop());
+      streamRef.current = null;
+      setStream(null);
+    }
+  }, []);
+  useEffect(() => {
+    checkPermissionStatus();
+   
+    return () => {
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach(track => track.stop());
+      }
+    };
+  }, [checkPermissionStatus]);
+  useEffect(() => {
+    if (autoStart && permissionState === 'granted') {
+      requestPermission();
+    }
+  }, [autoStart, permissionState, requestPermission]);
+  return {
+    stream,
+    permissionState,
+    error,
+    isInitializing,
+    requestPermission,
+    stopCamera,
+  };
+}
+```
+### File: `src/hooks/usePictureInPicture.ts`
+You are to implement the Document Picture-in-Picture API hook:
+```typescript
+// filepath: src/hooks/usePictureInPicture.ts
+import { useState, useCallback, useRef, useEffect } from 'react';
+import { useSyncStore } from '../store/useSyncStore';
+import { getFillerWordStats } from '../utils/fillerDetector';
+interface DocumentPictureInPictureOptions {
+  width?: number;
+  height?: number;
+}
+interface DocumentPictureInPicture {
+  requestWindow(options?: DocumentPictureInPictureOptions): Promise<Window>;
+}
+declare global {
+  interface Window {
+    documentPictureInPicture?: DocumentPictureInPicture;
+  }
+}
+interface UsePictureInPictureReturn {
+  isSupported: boolean;
+  isActive: boolean;
+  pipWindow: Window | null;
+  openPip: (content: HTMLElement, styles?: string) => Promise<void>;
+  closePip: () => void;
+}
+export function usePictureInPicture(): UsePictureInPictureReturn {
+  const [isSupported] = useState(() => 'documentPictureInPicture' in window);
+  const [isActive, setIsActive] = useState(false);
+  const [pipWindow, setPipWindow] = useState<Window | null>(null);
+ 
+  const pipWindowRef = useRef<Window | null>(null);
+  const unsubscribeRef = useRef<(() => void) | null>(null);
+  const copyTailwindStyles = useCallback((targetDocument: Document) => {
+    const styleSheets = Array.from(document.styleSheets);
+   
+    styleSheets.forEach(sheet => {
+      try {
+        if (sheet.cssRules) {
+          const style = targetDocument.createElement('style');
+          const rules = Array.from(sheet.cssRules)
+            .map(rule => rule.cssText)
+            .join('\n');
+          style.textContent = rules;
+          targetDocument.head.appendChild(style);
+        }
+      } catch {
+        if (sheet.href) {
+          const link = targetDocument.createElement('link');
+          link.rel = 'stylesheet';
+          link.href = sheet.href;
+          targetDocument.head.appendChild(link);
+        }
+      }
+    });
+  }, []);
+  const openPip = useCallback(async (content: HTMLElement, additionalStyles?: string) => {
+    if (!isSupported || !window.documentPictureInPicture) {
+      throw new Error('Document Picture-in-Picture is not supported');
+    }
+   
+    if (pipWindowRef.current) {
+      pipWindowRef.current.close();
+    }
+   
+    try {
+      const newWindow = await window.documentPictureInPicture.requestWindow({
+        width: 320,
+        height: 240,
+      });
+     
+      copyTailwindStyles(newWindow.document);
+     
+      if (additionalStyles) {
+        const style = newWindow.document.createElement('style');
+        style.textContent = additionalStyles;
+        newWindow.document.head.appendChild(style);
+      }
+     
+      const baseStyles = newWindow.document.createElement('style');
+      baseStyles.textContent = `
+        body {
+          margin: 0;
+          padding: 0;
+          overflow: hidden;
+          background: #0f172a;
+        }
+        @keyframes pulse-slow {
+          0%, 100% { opacity: 1; }
+          50% { opacity: 0.5; }
+        }
+        @keyframes scale-pulse {
+          0%, 100% { transform: scale(1); }
+          50% { transform: scale(1.1); }
+        }
+        .animate-pulse-slow {
+          animation: pulse-slow 1.5s infinite;
+        }
+        .animate-scale-pulse {
+          animation: scale-pulse 1s infinite ease-in-out;
+        }
+      `;
+      newWindow.document.head.appendChild(baseStyles);
+     
+      const container = newWindow.document.createElement('div');
+      container.id = 'pip-container';
+      container.className = 'bg-slate-900 p-4 rounded-lg flex items-center gap-6';
+      newWindow.document.body.appendChild(container);
+     
+      container.innerHTML = `
+        <div id="gaze-container" class="flex flex-col items-center gap-2">
+          <div class="relative">
+            <div id="gaze-light" class="w-16 h-16 rounded-full bg-slate-600 flex items-center justify-center transition-colors duration-300">
+              <div id="gaze-inner" class="w-8 h-8 rounded-full bg-white/30"></div>
+            </div>
+          </div>
+          <p id="gaze-text" class="text-sm font-medium text-white">Inactive</p>
+          <p id="gaze-confidence" class="text-xs text-slate-400"></p>
+        </div>
+        <div id="filler-container" class="flex flex-col gap-3">
+          <div class="flex items-center justify-between">
+            <span class="text-sm font-medium text-slate-300">Filler Words</span>
+            <div class="flex items-center gap-2">
+              <div id="speech-indicator" class="w-2 h-2 rounded-full bg-transparent"></div>
+            </div>
+          </div>
+          <div class="flex items-baseline gap-1">
+            <span id="filler-count" class="text-4xl font-bold text-green-400">0</span>
+            <span class="text-slate-400 text-sm">detected</span>
+          </div>
+          <div id="top-fillers" class="flex flex-wrap gap-1"></div>
+          <div id="interim-transcript" class="mt-2 p-2 bg-slate-800/50 rounded text-xs text-slate-400 italic max-h-16 overflow-hidden"></div>
+        </div>
+      `;
+     
+      pipWindowRef.current = newWindow;
+      setPipWindow(newWindow);
+      setIsActive(true);
+     
+      newWindow.addEventListener('pagehide', () => {
+        pipWindowRef.current = null;
+        setPipWindow(null);
+        setIsActive(false);
+      });
+
+      // Subscribe to store changes
+      if (unsubscribeRef.current) {
+        unsubscribeRef.current();
+      }
+      unsubscribeRef.current = useSyncStore.subscribe(
+        (state) => ({
+          isLookingAtCamera: state.isLookingAtCamera,
+          gazeConfidence: state.gazeConfidence,
+          isFaceMeshRunning: state.isFaceMeshRunning,
+          totalFillerCount: state.totalFillerCount,
+          fillerWords: state.fillerWords,
+          interimTranscript: state.interimTranscript,
+          isSpeechListening: state.isSpeechListening,
+        }),
+        (selected) => {
+          if (!pipWindowRef.current) return;
+          const doc = pipWindowRef.current.document;
+          // Update gaze
+          const gazeLight = doc.getElementById('gaze-light') as HTMLDivElement;
+          const gazeInner = doc.getElementById('gaze-inner') as HTMLDivElement;
+          const gazeText = doc.getElementById('gaze-text') as HTMLParagraphElement;
+          const gazeConfidence = doc.getElementById('gaze-confidence') as HTMLParagraphElement;
+          let statusColor = 'bg-slate-600';
+          let glowColor = '';
+          let statusText = 'Inactive';
+          let confidenceText = '';
+          gazeInner.classList.remove('animate-scale-pulse');
+          if (selected.isFaceMeshRunning) {
+            statusColor = selected.isLookingAtCamera ? 'bg-green-500' : 'bg-red-500';
+            glowColor = selected.isLookingAtCamera ? 'shadow-green-500/50' : 'shadow-red-500/50';
+            statusText = selected.isLookingAtCamera ? 'Eye Contact' : 'Look at Camera';
+            confidenceText = `Confidence: ${Math.round(selected.gazeConfidence * 100)}%`;
+            if (selected.isLookingAtCamera) {
+              gazeInner.classList.add('animate-scale-pulse');
+            }
+          }
+          gazeLight.className = `w-16 h-16 rounded-full ${statusColor} flex items-center justify-center transition-colors duration-300 shadow-lg ${glowColor}`;
+          gazeText.textContent = statusText;
+          gazeConfidence.textContent = confidenceText;
+          // Update filler
+          const fillerCount = doc.getElementById('filler-count') as HTMLSpanElement;
+          let countColor = 'text-green-400';
+          if (selected.totalFillerCount > 0) countColor = 'text-yellow-400';
+          if (selected.totalFillerCount > 5) countColor = 'text-red-400';
+          fillerCount.className = `text-4xl font-bold ${countColor}`;
+          fillerCount.textContent = selected.totalFillerCount.toString();
+          // Top fillers
+          const stats = getFillerWordStats(selected.fillerWords);
+          const topFillers = Object.entries(stats).sort(([, a], [, b]) => b - a).slice(0, 3);
+          const topFillersDiv = doc.getElementById('top-fillers') as HTMLDivElement;
+          topFillersDiv.innerHTML = topFillers
+            .map(
+              ([word, count]) =>
+                `<span class="px-2 py-1 text-xs bg-slate-700 rounded-full text-slate-300">"${word}" × ${count}</span>`
+            )
+            .join('');
+          // Interim transcript
+          const interim = doc.getElementById('interim-transcript') as HTMLDivElement;
+          interim.textContent = selected.interimTranscript;
+          // Speech indicator
+          const speechIndicator = doc.getElementById('speech-indicator') as HTMLDivElement;
+          speechIndicator.className = `w-2 h-2 rounded-full ${
+            selected.isSpeechListening ? 'bg-blue-400 animate-pulse-slow' : 'bg-transparent'
+          }`;
+        }
+      );
+    } catch (err) {
+      console.error('Failed to open PiP window:', err);
+      throw err;
+    }
+  }, [isSupported, copyTailwindStyles]);
+  const closePip = useCallback(() => {
+    if (pipWindowRef.current) {
+      pipWindowRef.current.close();
+      pipWindowRef.current = null;
+      setPipWindow(null);
+      setIsActive(false);
+    }
+    if (unsubscribeRef.current) {
+      unsubscribeRef.current();
+      unsubscribeRef.current = null;
+    }
+  }, []);
+  useEffect(() => {
+    return () => {
+      if (pipWindowRef.current) {
+        pipWindowRef.current.close();
+      }
+      if (unsubscribeRef.current) {
+        unsubscribeRef.current();
+      }
+    };
+  }, []);
+  return {
+    isSupported,
+    isActive,
+    pipWindow,
+    openPip,
+    closePip,
+  };
+}
+```
+### File: `src/hooks/useAnalysisEngine.ts`
+You are to implement the central orchestration hook that combines all AI functionality:
+```typescript
+// filepath: src/hooks/useAnalysisEngine.ts
+import { useEffect, useCallback, useRef } from 'react';
+import { useFaceMesh } from './ai/useFaceMesh';
+import { useSpeechRec } from './ai/useSpeechRec';
+import { useSyncStore } from '../store/useSyncStore';
+import type { GazeAnalysis, FillerWordMatch } from '../types';
+interface UseAnalysisEngineOptions {
+  videoElement: HTMLVideoElement | null;
+  enabled: boolean;
+}
+interface UseAnalysisEngineReturn {
+  isReady: boolean;
+  isRunning: boolean;
+  start: () => void;
+  stop: () => void;
+  faceMesh: {
+    isLoading: boolean;
+    isRunning: boolean;
+    error: string | null;
+  };
+  speech: {
+    isSupported: boolean;
+    isListening: boolean;
+    error: string | null;
+  };
+}
+export function useAnalysisEngine({
+  videoElement,
+  enabled,
+}: UseAnalysisEngineOptions): UseAnalysisEngineReturn {
+  const setGazeAnalysis = useSyncStore(state => state.setGazeAnalysis);
+  const addFillerWord = useSyncStore(state => state.addFillerWord);
+  const setTranscript = useSyncStore(state => state.setTranscript);
+  const setFaceMeshStatus = useSyncStore(state => state.setFaceMeshStatus);
+  const setSpeechStatus = useSyncStore(state => state.setSpeechStatus);
+ 
+  const isStartedRef = useRef(false);
+  const handleGazeUpdate = useCallback((analysis: GazeAnalysis | null) => {
+    setGazeAnalysis(analysis);
+  }, [setGazeAnalysis]);
+  const handleTranscript = useCallback((transcript: string, interim: string) => {
+    setTranscript(transcript, interim);
+  }, [setTranscript]);
+  const handleFillerDetected = useCallback((fillers: FillerWordMatch[]) => {
+    fillers.forEach(filler => addFillerWord(filler));
+  }, [addFillerWord]);
+  const faceMesh = useFaceMesh({
+    videoElement,
+    enabled,
+    onGazeUpdate: handleGazeUpdate,
+  });
+  const speech = useSpeechRec({
+    enabled,
+    onTranscript: handleTranscript,
+    onFillerDetected: handleFillerDetected,
+  });
+  useEffect(() => {
+    setFaceMeshStatus(faceMesh.isLoading, faceMesh.isRunning, faceMesh.error);
+  }, [faceMesh.isLoading, faceMesh.isRunning, faceMesh.error, setFaceMeshStatus]);
+  useEffect(() => {
+    setSpeechStatus(speech.isListening, speech.error);
+  }, [speech.isListening, speech.error, setSpeechStatus]);
+  const start = useCallback(() => {
+    if (isStartedRef.current) return;
+    isStartedRef.current = true;
+   
+    faceMesh.start();
+    speech.start();
+  }, [faceMesh, speech]);
+  const stop = useCallback(() => {
+    isStartedRef.current = false;
+   
+    faceMesh.stop();
+    speech.stop();
+    setGazeAnalysis(null);
+  }, [faceMesh, speech, setGazeAnalysis]);
+  const isReady = !faceMesh.isLoading && videoElement !== null && speech.isSupported;
+  const isRunning = faceMesh.isRunning || speech.isListening;
+  return {
+    isReady,
+    isRunning,
+    start,
+    stop,
+    faceMesh: {
+      isLoading: faceMesh.isLoading,
+      isRunning: faceMesh.isRunning,
+      error: faceMesh.error,
+    },
+    speech: {
+      isSupported: speech.isSupported,
+      isListening: speech.isListening,
+      error: speech.error,
+    },
+  };
+}
+```
+---
+________________________________________
+PHASE 8: UI COMPONENTS
+File: src/components/HUD/GazeLight.tsx
+You are to implement the gaze status indicator component:
+TypeScript
+// filepath: src/components/HUD/GazeLight.tsx
+import { motion, AnimatePresence } from 'framer-motion';
+import { useSyncStore } from '../../store/useSyncStore';
+
+export function GazeLight() {
+  const isLookingAtCamera = useSyncStore(state => state.isLookingAtCamera);
+  const gazeConfidence = useSyncStore(state => state.gazeConfidence);
+  const isFaceMeshRunning = useSyncStore(state => state.isFaceMeshRunning);
+
+  const statusColor = isLookingAtCamera ? 'bg-green-500' : 'bg-red-500';
+  const glowColor = isLookingAtCamera 
+    ? 'shadow-green-500/50' 
+    : 'shadow-red-500/50';
+  const statusText = isLookingAtCamera ? 'Eye Contact' : 'Look at Camera';
+
+  return (
+    <div className="flex flex-col items-center gap-2">
+      <div className="relative">
+        <AnimatePresence mode="wait">
+          {isFaceMeshRunning ? (
+            <motion.div
+              key="active"
+              initial={{ scale: 0.8, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.8, opacity: 0 }}
+              className={`
+                w-16 h-16 rounded-full ${statusColor}
+                shadow-lg ${glowColor}
+                flex items-center justify-center
+                transition-colors duration-300
+              `}
+            >
+              <motion.div
+                animate={{
+                  scale: isLookingAtCamera ? [1, 1.1, 1] : 1,
+                }}
+                transition={{
+                  duration: 1,
+                  repeat: isLookingAtCamera ? Infinity : 0,
+                  ease: 'easeInOut',
+                }}
+                className="w-8 h-8 rounded-full bg-white/30"
+              />
+            </motion.div>
+          ) : (
+            <motion.div
+              key="inactive"
+              initial={{ scale: 0.8, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.8, opacity: 0 }}
+              className="w-16 h-16 rounded-full bg-slate-600 flex items-center justify-center"
+            >
+              <div className="w-8 h-8 rounded-full bg-slate-500" />
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+      
+      <div className="text-center">
+        <p className="text-sm font-medium text-white">
+          {isFaceMeshRunning ? statusText : 'Inactive'}
+        </p>
+        {isFaceMeshRunning && (
+          <p className="text-xs text-slate-400">
+            Confidence: {Math.round(gazeConfidence * 100)}%
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+File: src/components/HUD/FillerCounter.tsx
+You are to implement the filler word counter component:
+TypeScript
+// filepath: src/components/HUD/FillerCounter.tsx
+import { motion, AnimatePresence } from 'framer-motion';
+import { useSyncStore } from '../../store/useSyncStore';
+import { getFillerWordStats } from '../../utils/fillerDetector';
+
+export function FillerCounter() {
+  const totalFillerCount = useSyncStore(state => state.totalFillerCount);
+  const fillerWords = useSyncStore(state => state.fillerWords);
+  const isSpeechListening = useSyncStore(state => state.isSpeechListening);
+  const interimTranscript = useSyncStore(state => state.interimTranscript);
+
+  const stats = getFillerWordStats(fillerWords);
+  const topFillers = Object.entries(stats)
+    .sort(([, a], [, b]) => b - a)
+    .slice(0, 3);
+
+  const getCountColor = () => {
+    if (totalFillerCount === 0) return 'text-green-400';
+    if (totalFillerCount <= 5) return 'text-yellow-400';
+    return 'text-red-400';
+  };
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center justify-between">
+        <span className="text-sm font-medium text-slate-300">Filler Words</span>
+        <div className="flex items-center gap-2">
+          {isSpeechListening && (
+            <motion.div
+              animate={{ opacity: [1, 0.5, 1] }}
+              transition={{ duration: 1.5, repeat: Infinity }}
+              className="w-2 h-2 rounded-full bg-blue-400"
+            />
+          )}
+        </div>
+      </div>
+      
+      <div className="flex items-baseline gap-1">
+        <AnimatePresence mode="wait">
+          <motion.span
+            key={totalFillerCount}
+            initial={{ scale: 1.5, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            exit={{ scale: 0.5, opacity: 0 }}
+            className={`text-4xl font-bold ${getCountColor()}`}
+          >
+            {totalFillerCount}
+          </motion.span>
+        </AnimatePresence>
+        <span className="text-slate-400 text-sm">detected</span>
+      </div>
+      
+      {topFillers.length > 0 && (
+        <div className="flex flex-wrap gap-1">
+          {topFillers.map(([word, count]) => (
+            <span
+              key={word}
+              className="px-2 py-1 text-xs bg-slate-700 rounded-full text-slate-300"
+            >
+              "{word}" × {count}
+            </span>
+          ))}
+        </div>
+      )}
+      
+      {interimTranscript && (
+        <div className="mt-2 p-2 bg-slate-800/50 rounded text-xs text-slate-400 italic max-h-16 overflow-hidden">
+          {interimTranscript}
+        </div>
+      )}
+    </div>
+  );
+}
+File: src/components/HUD/HUDPanel.tsx
+You are to implement the main HUD panel that contains all indicators:
+TypeScript
+// filepath: src/components/HUD/HUDPanel.tsx
+import { forwardRef } from 'react';
+import { motion } from 'framer-motion';
+import { GazeLight } from './GazeLight';
+import { FillerCounter } from './FillerCounter';
+import { useSyncStore } from '../../store/useSyncStore';
+
+interface HUDPanelProps {
+  compact?: boolean;
+}
+
+export const HUDPanel = forwardRef<HTMLDivElement, HUDPanelProps>(
+  function HUDPanel({ compact = false }, ref) {
+    const isSessionActive = useSyncStore(state => state.isSessionActive);
+    const sessionStartTime = useSyncStore(state => state.sessionStartTime);
+
+    const getSessionDuration = () => {
+      if (!sessionStartTime) return '00:00';
+      const elapsed = Math.floor((Date.now() - sessionStartTime) / 1000);
+      const minutes = Math.floor(elapsed / 60).toString().padStart(2, '0');
+      const seconds = (elapsed % 60).toString().padStart(2, '0');
+      return `${minutes}:${seconds}`;
+    };
+
+    if (compact) {
+      return (
+        <div
+          ref={ref}
+          className="bg-slate-900 p-4 rounded-lg flex items-center gap-6"
+        >
+          <GazeLight />
+          <div className="h-12 w-px bg-slate-700" />
+          <FillerCounter />
+        </div>
+      );
+    }
+
+    return (
+      <motion.div
+        ref={ref}
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="bg-slate-900/90 backdrop-blur-sm border border-slate-700 rounded-xl p-6 shadow-2xl"
+      >
+        <div className="flex items-center justify-between mb-6">
+          <h2 className="text-lg font-semibold text-white">Analysis HUD</h2>
+          {isSessionActive && (
+            <div className="flex items-center gap-2">
+              <motion.div
+                animate={{ opacity: [1, 0.5, 1] }}
+                transition={{ duration: 2, repeat: Infinity }}
+                className="w-2 h-2 rounded-full bg-red-500"
+              />
+              <span className="text-sm font-mono text-slate-300">
+                {getSessionDuration()}
+              </span>
+            </div>
+          )}
+        </div>
+        
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="flex justify-center">
+            <GazeLight />
+          </div>
+          <div className="border-t md:border-t-0 md:border-l border-slate-700 pt-4 md:pt-0 md:pl-6">
+            <FillerCounter />
+          </div>
+        </div>
+      </motion.div>
+    );
+  }
+);
+File: src/components/HUD/index.ts
+TypeScript
+// filepath: src/components/HUD/index.ts
+export { GazeLight } from './GazeLight';
+export { FillerCounter } from './FillerCounter';
+export { HUDPanel } from './HUDPanel';
+File: src/components/ReportCard.tsx
+You are to implement a Report Card modal that appears after a session ends. It must calculate a score based on the data in the store.
+TypeScript
+// filepath: src/components/ReportCard.tsx
+import { motion } from 'framer-motion';
+import { useSyncStore } from '../store/useSyncStore';
+
+interface ReportCardProps {
+  onClose: () => void;
+}
+
+export function ReportCard({ onClose }: ReportCardProps) {
+  const totalFillerCount = useSyncStore(state => state.totalFillerCount);
+  
+  const calculateScore = () => {
+    let score = 100;
+    score -= (totalFillerCount * 2); // -2 points per filler
+    return Math.max(0, score);
+  };
+
+  const score = calculateScore();
+  
+  const getFeedback = () => {
+    if (score >= 90) return "Excellent! You sounded very confident.";
+    if (score >= 70) return "Good job. Watch those filler words.";
+    return "Keep practicing. Focus on speaking slowly.";
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+      <motion.div 
+        initial={{ scale: 0.9, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+        className="bg-slate-900 border border-slate-700 rounded-2xl p-8 max-w-md w-full shadow-2xl"
+      >
+        <h2 className="text-2xl font-bold text-white text-center mb-2">Session Complete</h2>
+        <p className="text-slate-400 text-center mb-8">Here is how you performed</p>
+
+        <div className="flex justify-center mb-8">
+          <div className="relative w-32 h-32 flex items-center justify-center rounded-full border-4 border-slate-700">
+             <div className="text-center">
+                <span className="text-4xl font-bold text-white">{score}</span>
+                <span className="block text-xs text-slate-500 uppercase tracking-wider">Sync Score</span>
+             </div>
+             <svg className="absolute inset-0 w-full h-full -rotate-90">
+               <circle
+                 cx="64" cy="64" r="62"
+                 fill="none"
+                 stroke={score > 80 ? '#22c55e' : score > 50 ? '#eab308' : '#ef4444'}
+                 strokeWidth="4"
+                 strokeDasharray="390"
+                 strokeDashoffset={390 - (390 * score) / 100}
+                 strokeLinecap="round"
+               />
+             </svg>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-4 mb-8">
+          <div className="bg-slate-800 p-4 rounded-xl text-center">
+            <span className="block text-2xl font-bold text-white">{totalFillerCount}</span>
+            <span className="text-xs text-slate-400">Filler Words</span>
+          </div>
+          <div className="bg-slate-800 p-4 rounded-xl text-center">
+            <span className="block text-2xl font-bold text-white">{getFeedback().split(' ')[0]}</span>
+            <span className="text-xs text-slate-400">Rating</span>
+          </div>
+        </div>
+
+        <p className="text-sm text-slate-300 text-center mb-8 italic">
+          "{getFeedback()}"
+        </p>
+
+        <button
+          onClick={onClose}
+          className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl transition-colors"
+        >
+          Start New Session
+        </button>
+      </motion.div>
+    </div>
+  );
+}
+File: src/components/VideoMirror.tsx
+You are to implement the video mirror component:
+TypeScript
+// filepath: src/components/VideoMirror.tsx
+import { useRef, useEffect, forwardRef, useImperativeHandle } from 'react';
+import { motion } from 'framer-motion';
+
+interface VideoMirrorProps {
+  stream: MediaStream | null;
+  onVideoReady?: (video: HTMLVideoElement) => void;
+}
+
+export interface VideoMirrorRef {
+  videoElement: HTMLVideoElement | null;
+}
+
+export const VideoMirror = forwardRef<VideoMirrorRef, VideoMirrorProps>(
+  function VideoMirror({ stream, onVideoReady }, ref) {
+    const videoRef = useRef<HTMLVideoElement>(null);
+
+    useImperativeHandle(ref, () => ({
+      get videoElement() {
+        return videoRef.current;
+      },
+    }));
+
+    useEffect(() => {
+      if (videoRef.current && stream) {
+        videoRef.current.srcObject = stream;
+        videoRef.current.onloadedmetadata = () => {
+          videoRef.current?.play();
+          if (videoRef.current) {
+            onVideoReady?.(videoRef.current);
+          }
+        };
+      }
+      
+      return () => {
+        if (videoRef.current) {
+          videoRef.current.srcObject = null;
+        }
+      };
+    }, [stream, onVideoReady]);
+
+    return (
+      <motion.div
+        initial={{ opacity: 0, scale: 0.95 }}
+        animate={{ opacity: 1, scale: 1 }}
+        className="relative w-full aspect-video bg-slate-900 rounded-xl overflow-hidden shadow-2xl"
+      >
+        <video
+          ref={videoRef}
+          autoPlay
+          playsInline
+          muted
+          className="w-full h-full object-cover transform scale-x-[-1]"
+        />
+        
+        <div className="absolute inset-0 pointer-events-none">
+          <div className="absolute top-4 left-4 flex items-center gap-2">
+            <div className="w-3 h-3 rounded-full bg-red-500 animate-pulse" />
+            <span className="text-xs text-white/70 font-medium">LIVE</span>
+          </div>
+        </div>
+        
+        <div className="absolute inset-0 border-2 border-slate-700/50 rounded-xl pointer-events-none" />
+      </motion.div>
+    );
+  }
+);
+File: src/components/PermissionGate.tsx
+You are to implement the permission gate component with error handling:
+TypeScript
+// filepath: src/components/PermissionGate.tsx
+import { motion } from 'framer-motion';
+import type { CameraPermissionState } from '../types';
+import { getUnsupportedFeatures } from '../utils/browserSupport';
+
+interface PermissionGateProps {
+  permissionState: CameraPermissionState;
+  error: string | null;
+  isInitializing: boolean;
+  onRequestPermission: () => void;
+}
+
+export function PermissionGate({
+  permissionState,
+  error,
+  isInitializing,
+  onRequestPermission,
+}: PermissionGateProps) {
+  const unsupportedFeatures = getUnsupportedFeatures();
+
+  if (unsupportedFeatures.length > 0) {
+    return (
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        className="flex flex-col items-center justify-center min-h-[400px] p-8 text-center"
+      >
+        <div className="w-20 h-20 mb-6 rounded-full bg-red-500/20 flex items-center justify-center">
+          <svg
+            className="w-10 h-10 text-red-500"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={2}
+              d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
+            />
+          </svg>
+        </div>
+        <h2 className="text-xl font-bold text-white mb-2">Browser Not Supported</h2>
+        <p className="text-slate-400 mb-4">
+          Your browser doesn't support the following features:
+        </p>
+        <ul className="text-red-400 text-sm mb-6">
+          {unsupportedFeatures.map((feature) => (
+            <li key={feature}>• {feature}</li>
+          ))}
+        </ul>
+        <p className="text-slate-500 text-sm">
+          Please try using a modern browser like Chrome, Edge, or Firefox.
+        </p>
+      </motion.div>
+    );
+  }
+
+  if (permissionState === 'denied') {
+    return (
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        className="flex flex-col items-center justify-center min-h-[400px] p-8 text-center"
+      >
+        <div className="w-20 h-20 mb-6 rounded-full bg-orange-500/20 flex items-center justify-center">
+          <svg
+            className="w-10 h-10 text-orange-500"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={2}
+              d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"
+            />
+          </svg>
+        </div>
+        <h2 className="text-xl font-bold text-white mb-2">Camera Access Denied</h2>
+        <p className="text-slate-400 mb-6 max-w-md">
+          Sync-Sense needs camera access to analyze your eye contact. 
+          Please enable camera permissions in your browser settings and refresh the page.
+        </p>
+        <div className="bg-slate-800 rounded-lg p-4 text-left text-sm text-slate-300">
+          <p className="font-medium mb-2">How to enable camera access:</p>
+          <ol className="list-decimal list-inside space-y-1 text-slate-400">
+            <li>Click the camera/lock icon in your browser's address bar</li>
+            <li>Find "Camera" in the permissions list</li>
+            <li>Change the setting to "Allow"</li>
+            <li>Refresh this page</li>
+          </ol>
+        </div>
+      </motion.div>
+    );
+  }
+
+  if (error) {
+    return (
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        className="flex flex-col items-center justify-center min-h-[400px] p-8 text-center"
+      >
+        <div className="w-20 h-20 mb-6 rounded-full bg-red-500/20 flex items-center justify-center">
+          <svg
+            className="w-10 h-10 text-red-500"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={2}
+              d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
+            />
+          </svg>
+        </div>
+        <h2 className="text-xl font-bold text-white mb-2">Camera Error</h2>
+        <p className="text-slate-400 mb-6 max-w-md">{error}</p>
+        <button
+          onClick={onRequestPermission}
+          className="px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg transition-colors"
+        >
+          Try Again
+        </button>
+      </motion.div>
+    );
+  }
+
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      className="flex flex-col items-center justify-center min-h-[400px] p-8 text-center"
+    >
+      <div className="w-20 h-20 mb-6 rounded-full bg-blue-500/20 flex items-center justify-center">
+        <svg
+          className="w-10 h-10 text-blue-500"
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+        >
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth={2}
+            d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"
+          />
+        </svg>
+      </div>
+      <h2 className="text-xl font-bold text-white mb-2">Enable Your Camera</h2>
+      <p className="text-slate-400 mb-6 max-w-md">
+        Sync-Sense uses your camera to track eye contact in real-time. 
+        All processing happens locally on your device — no video is ever uploaded.
+      </p>
+      <button
+        onClick={onRequestPermission}
+        disabled={isInitializing}
+        className="px-6 py-3 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-800 disabled:cursor-not-allowed text-white font-medium rounded-lg transition-colors flex items-center gap-2"
+      >
+        {isInitializing ? (
+          <>
+            <motion.div
+              animate={{ rotate: 360 }}
+              transition={{ duration: 1, repeat: Infinity, ease: 'linear' }}
+              className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full"
+            />
+            Initializing...
+          </>
+        ) : (
+          'Enable Camera'
+        )}
+      </button>
+    </motion.div>
+  );
+}
+File: src/components/PopOutButton.tsx
+You are to implement the Picture-in-Picture pop-out button:
+TypeScript
+// filepath: src/components/PopOutButton.tsx
+import { useCallback, useRef } from 'react';
+import { motion } from 'framer-motion';
+import { usePictureInPicture } from '../hooks/usePictureInPicture';
+
+interface PopOutButtonProps {
+  hudRef: React.RefObject<HTMLDivElement>;
+}
+
+export function PopOutButton({ hudRef }: PopOutButtonProps) {
+  const { isSupported, isActive, openPip, closePip } = usePictureInPicture();
+
+  const handleToggle = useCallback(async () => {
+    if (isActive) {
+      closePip();
+    } else if (hudRef.current) {
+      try {
+        await openPip(hudRef.current);
+      } catch (err) {
+        console.error('Failed to open PiP:', err);
+      }
+    }
+  }, [isActive, hudRef, openPip, closePip]);
+
+  if (!isSupported) {
+    return null;
+  }
+
+  return (
+    <motion.button
+      whileHover={{ scale: 1.05 }}
+      whileTap={{ scale: 0.95 }}
+      onClick={handleToggle}
+      className={`
+        flex items-center gap-2 px-4 py-2 rounded-lg font-medium text-sm
+        transition-colors
+        ${isActive 
+          ? 'bg-orange-600 hover:bg-orange-700 text-white' 
+          : 'bg-slate-700 hover:bg-slate-600 text-slate-200'
+        }
+      `}
+      title={isActive ? 'Close floating HUD' : 'Pop out HUD for Zoom/Meet'}
+    >
+      {isActive ? (
+        <>
+          <svg
+            className="w-4 h-4"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={2}
+              d="M6 18L18 6M6 6l12 12"
+            />
+          </svg>
+          Close PiP
+        </>
+      ) : (
+        <>
+          <svg
+            className="w-4 h-4"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={2}
+              d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"
+            />
+          </svg>
+          Pop Out HUD
+        </>
+      )}
+    </motion.button>
+  );
+}
+File: src/components/App.tsx
+You are to implement the main application component, including the Report Card logic:
+TypeScript
+// filepath: src/components/App.tsx
+import { useState, useRef, useCallback } from 'react';
+import { motion } from 'framer-motion';
+import { VideoMirror, VideoMirrorRef } from './VideoMirror';
+import { HUDPanel } from './HUD';
+import { PermissionGate } from './PermissionGate';
+import { PopOutButton } from './PopOutButton';
+import { ReportCard } from './ReportCard';
+import { useCamera } from '../hooks/useCamera';
+import { useAnalysisEngine } from '../hooks/useAnalysisEngine';
+import { useSyncStore } from '../store/useSyncStore';
+
+export function App() {
+  const [videoElement, setVideoElement] = useState<HTMLVideoElement | null>(null);
+  const [showReport, setShowReport] = useState(false);
+  const videoMirrorRef = useRef<VideoMirrorRef>(null);
+  const hudRef = useRef<HTMLDivElement>(null);
+
+  const { 
+    stream, 
+    permissionState, 
+    error: cameraError, 
+    isInitializing,
+    requestPermission,
+  } = useCamera();
+
+  const {
+    isReady,
+    isRunning,
+    start,
+    stop,
+    faceMesh,
+    speech,
+  } = useAnalysisEngine({
+    videoElement,
+    enabled: permissionState === 'granted',
+  });
+
+  const isSessionActive = useSyncStore(state => state.isSessionActive);
+  const startSession = useSyncStore(state => state.startSession);
+  const endSession = useSyncStore(state => state.endSession);
+
+  const handleVideoReady = useCallback((video: HTMLVideoElement) => {
+    setVideoElement(video);
+  }, []);
+
+  const handleToggleSession = useCallback(() => {
+    if (isSessionActive) {
+      stop();
+      endSession();
+      setShowReport(true);
+    } else {
+      setShowReport(false);
+      startSession();
+      start();
+    }
+  }, [isSessionActive, start, stop, startSession, endSession]);
+
+  const showMainContent = permissionState === 'granted' && stream;
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900">
+      {/* Report Card Overlay */}
+      {showReport && <ReportCard onClose={() => setShowReport(false)} />}
+
+      <header className="border-b border-slate-700/50">
+        <div className="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center">
+              <svg
+                className="w-6 h-6 text-white"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
+                />
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"
+                />
+              </svg>
+            </div>
+            <div>
+              <h1 className="text-xl font-bold text-white">Sync-Sense</h1>
+              <p className="text-xs text-slate-400">Smart Mirror for Public Speaking</p>
+            </div>
+          </div>
+          
+          {showMainContent && (
+            <div className="flex items-center gap-3">
+              <PopOutButton hudRef={hudRef} />
+            </div>
+          )}
+        </div>
+      </header>
+
+      <main className="max-w-6xl mx-auto px-4 py-8">
+        {!showMainContent ? (
+          <div className="bg-slate-800/50 rounded-2xl border border-slate-700/50">
+            <PermissionGate
+              permissionState={permissionState}
+              error={cameraError}
+              isInitializing={isInitializing}
+              onRequestPermission={requestPermission}
+            />
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div className="lg:col-span-2 space-y-4">
+              <VideoMirror
+                ref={videoMirrorRef}
+                stream={stream}
+                onVideoReady={handleVideoReady}
+              />
+              
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-4 text-sm">
+                  <StatusIndicator
+                    label="Face Detection"
+                    isActive={faceMesh.isRunning}
+                    isLoading={faceMesh.isLoading}
+                    error={faceMesh.error}
+                  />
+                  <StatusIndicator
+                    label="Speech Recognition"
+                    isActive={speech.isListening}
+                    isLoading={false}
+                    error={speech.error}
+                    isSupported={speech.isSupported}
+                  />
+                </div>
+                
+                <motion.button
+                  whileHover={{ scale: 1.02 }}
+                  whileTap={{ scale: 0.98 }}
+                  onClick={handleToggleSession}
+                  disabled={!isReady}
+                  className={`
+                    px-6 py-3 rounded-lg font-semibold text-white
+                    transition-all disabled:opacity-50 disabled:cursor-not-allowed
+                    ${isSessionActive
+                      ? 'bg-red-600 hover:bg-red-700'
+                      : 'bg-green-600 hover:bg-green-700'
+                    }
+                  `}
+                >
+                  {isSessionActive ? 'Stop Session' : 'Start Session'}
+                </motion.button>
+              </div>
+            </div>
+            
+            <div className="lg:col-span-1">
+              <HUDPanel ref={hudRef} />
+            </div>
+          </div>
+        )}
+      </main>
+      
+      <footer className="border-t border-slate-700/50 mt-auto">
+        <div className="max-w-6xl mx-auto px-4 py-4 text-center text-sm text-slate-500">
+          All processing happens locally. Your video never leaves your device.
+        </div>
+      </footer>
+    </div>
+  );
+}
+
+interface StatusIndicatorProps {
+  label: string;
+  isActive: boolean;
+  isLoading: boolean;
+  error: string | null;
+  isSupported?: boolean;
+}
+
+function StatusIndicator({ 
+  label, 
+  isActive, 
+  isLoading, 
+  error, 
+  isSupported = true 
+}: StatusIndicatorProps) {
+  let statusColor = 'bg-slate-500';
+  let statusText = 'Idle';
+  
+  if (!isSupported) {
+    statusColor = 'bg-orange-500';
+    statusText = 'Unsupported';
+  } else if (error) {
+    statusColor = 'bg-red-500';
+    statusText = 'Error';
+  } else if (isLoading) {
+    statusColor = 'bg-yellow-500';
+    statusText = 'Loading';
+  } else if (isActive) {
+    statusColor = 'bg-green-500';
+    statusText = 'Active';
+  }
+  
+  return (
+    <div className="flex items-center gap-2">
+      <div className={`w-2 h-2 rounded-full ${statusColor}`} />
+      <span className="text-slate-400">{label}:</span>
+      <span className="text-slate-300">{statusText}</span>
+    </div>
+  );
+}
+## PHASE 9: CONFIGURATION FILES
+### File: `src/main.tsx`
+```typescript
+// filepath: src/main.tsx
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { App } from './components/App';
+import './index.css';
+const rootElement = document.getElementById('root');
+if (!rootElement) {
+  throw new Error('Failed to find root element');
+}
+createRoot(rootElement).render(
+  <StrictMode>
+    <App />
+  </StrictMode>
+);
+```
+### File: `src/index.css`
+```css
+/* filepath: src/index.css */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+@layer base {
+  html {
+    @apply antialiased;
+  }
+ 
+  body {
+    @apply bg-slate-900 text-white;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  }
+}
+@layer utilities {
+  .scrollbar-hide {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+ 
+  .scrollbar-hide::-webkit-scrollbar {
+    display: none;
+  }
+}
+```
+### File: `tailwind.config.js`
+```javascript
+// filepath: tailwind.config.js
+/** @type {import('tailwindcss').Config} */
+export default {
+  content: [
+    "./index.html",
+    "./src/**/*.{js,ts,jsx,tsx}",
+  ],
+  theme: {
+    extend: {
+      animation: {
+        'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+      },
+    },
+  },
+  plugins: [],
+};
+```
+### File: `tsconfig.json`
+```json
+{
+  "compilerOptions": {
+    "target": "ES2020",
+    "useDefineForClassFields": true,
+    "lib": ["ES2020", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "skipLibCheck": true,
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "forceConsistentCasingInFileNames": true
+  },
+  "include": ["src"],
+  "references": [{ "path": "./tsconfig.node.json" }]
+}
+```
+### File: `index.html`
+```html
+<!-- filepath: index.html -->
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Sync-Sense - Smart Mirror for Public Speaking Practice" />
+    <title>Sync-Sense | Smart Mirror</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+```
+### File: `vite.config.ts`
+You are to configure Vite to allow the WASM files to load correctly:
+// filepath: vite.config.ts
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+export default defineConfig({
+  plugins: [react()],
+  server: {
+    headers: {
+      'Cross-Origin-Embedder-Policy': 'require-corp',
+      'Cross-Origin-Opener-Policy': 'same-origin',
+    },
+  },
+  optimizeDeps: {
+    exclude: ['@mediapipe/tasks-vision'],
+  },
+});
+---
+## FINAL VERIFICATION CHECKLIST
+Before considering this task complete, you must verify:
+1. **All files exist** as specified in the folder structure
+2. **No placeholder comments** exist anywhere in the codebase
+3. **All TypeScript types** are explicitly defined (no `any`)
+4. **All hooks** follow the naming convention `use[Name]`
+5. **All components** are properly exported
+6. **Error handling** exists for camera denial and browser incompatibility
+7. **The Document Picture-in-Picture** feature includes browser support detection
+8. **Zustand store** has all five slices implemented with proper actions
+9. **MediaPipe Face Landmarker** initializes with GPU delegate
+10. **Filler word detection** uses proper regex matching
+You are now to create this complete application following every specification above without deviation or omission.
+```

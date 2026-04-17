@@ -1,0 +1,236 @@
+	Here is the updated and expanded Software Requirements Specification (SRS).
+
+I have integrated the **Convex** recommendation into the System Architecture and Data Schema sections while preserving **Supabase** and **Firebase** as documented alternatives, ensuring you have the full range of options available for the development phase.
+
+---
+
+**Software Requirements Specification (SRS) for Sync-Sense**
+
+**1. Introduction**
+
+**1.1 Purpose**
+The purpose of this document is to define the functional and non-functional requirements for Sync-Sense, an AI-powered smart mirror application designed to assist users in improving their public speaking and interview skills. This document is intended for the development team, project stakeholders, and hackathon judges.
+
+**1.2 Scope**
+Sync-Sense is a web-based application that utilizes real-time computer vision and audio analysis to provide immediate feedback to a user. The system analyzes visual cues (eye contact, posture) and auditory cues (filler words, speech rate) via the user's webcam and microphone. The application includes a live Heads-Up Display (HUD) for real-time correction and a dashboard for post-session analytics.
+
+**1.3 Definitions and Acronyms**
+
+* **HUD:** Heads-Up Display; a transparent digital overlay on the video feed.
+* **SRS:** Software Requirements Specification.
+* **MVP:** Minimum Viable Product.
+* **MediaPipe:** A cross-platform framework for building multimodal machine learning pipelines.
+* **Filler Words:** Hesitation sounds such as "um," "uh," "like," and "so."
+* **WPM:** Words Per Minute.
+* **SPA:** Single Page Application.
+
+**2. Overall Description**
+
+**2.1 Product Perspective**
+Sync-Sense operates as a standalone web application. It relies on the client's browser capabilities for processing video and audio data to ensure low latency and user privacy. It does not require a heavy backend server for real-time inference.
+
+**2.2 User Characteristics**
+
+* **Primary Users:** Job seekers, university students, and professionals preparing for presentations.
+* **Secondary Users:** Sales representatives and public speakers looking to refine their delivery.
+
+**2.3 Assumptions and Dependencies**
+
+* The user has a functional webcam and microphone.
+* The user is operating the application in a reasonably lit environment.
+* The user is utilizing a Chromium-based browser (Chrome, Edge) to support the Web Speech API.
+* The device has WebGL enabled to support MediaPipe rendering.
+
+**3. Functional Requirements**
+
+**3.1 Real-Time Video Analysis**
+
+* **FR-01 Gaze Tracking:** The system shall detect the user's iris position relative to the eye corners using MediaPipe Face Mesh (Refined Landmarks: Iris indices 468-477). It shall display a visual indicator (Green/Red) on the HUD to signify whether the user is looking at the camera lens or away.
+* **FR-02 Posture Detection:** The system shall track the user's shoulder landmarks (MediaPipe Pose indices 11 and 12). If the shoulders deviate from a horizontal alignment or drop below a specific vertical threshold for more than 3 seconds, a "Posture Alert" shall be displayed.
+* **FR-03 Hand Gesture Tracking (Sales Mode):** When in Sales Mode, the system shall track hand landmarks. It shall provide positive feedback on the HUD when hand gestures are detected during speech to encourage dynamic delivery.
+
+**3.2 Real-Time Audio Analysis**
+
+* **FR-04 Filler Word Detection:** The system shall utilize the Web Speech API (`webkitSpeechRecognition`) to transcribe speech in real-time. It shall identify predefined keywords ("um," "uh," "like") using regex matching with boundary enforcement and increment an on-screen counter each time one is detected.
+* **FR-05 Speech Rate Monitoring:** The system shall calculate the words per minute (WPM) on a rolling 10-second window. It shall display a warning if the rate exceeds 160 WPM (too fast) or drops below 100 WPM (too slow).
+* **FR-06 Monotone Detection:** The system shall analyze the pitch variance of the audio input via the Web Audio API (`AnalyserNode`). If the variance remains below a set threshold for 10 seconds, a "Monotone Warning" shall appear.
+
+**3.3 User Interface (HUD)**
+
+* **FR-07 Overlay Rendering:** The system shall render a transparent HTML5 Canvas layer over the user's video feed containing the feedback metrics (FR-01 through FR-06).
+* **FR-08 Mode Selection:** The user shall be able to toggle between "Interview Mode" (strict posture, minimal movement) and "Sales Mode" (high energy, gesture positive).
+* **FR-09 Prompt Display:** In "Mock Interview" mode, the system shall display text-based questions from a predefined list at 60-second intervals.
+
+**3.4 Post-Session Analytics**
+
+* **FR-10 Session Summary:** Upon ending a session, the system shall generate a summary report JSON object containing timestamped performance data.
+* **FR-11 Heatmap Generation:** The system shall display a visual heatmap indicating the primary areas of the user's gaze focus during the session.
+* **FR-12 Scoring Algorithm:** The system shall calculate a composite "Sync-Score" (0 to 100) based on the weighted average of eye contact duration (40%), filler word frequency (30%), and posture stability (30%).
+
+**3.5 Gamification & Retention (New)**
+
+* **FR-13 Streaks:** The system shall track consecutive days of practice and display a "Streak Fire" icon on the dashboard.
+* **FR-14 Badges:** The system shall award badges such as "Laser Focus" (95% eye contact) or "Smooth Operator" (0 filler words) to incentivize repeat usage.
+
+**4. Non-Functional Requirements**
+
+**4.1 Performance**
+
+* **NFR-01 Latency:** The time between a user action (e.g., looking away) and the HUD update shall not exceed 200 milliseconds.
+* **NFR-02 Frame Rate:** The video processing pipeline shall maintain a minimum of 24 frames per second on standard hardware (e.g., i5 processor or equivalent).
+
+**4.2 Privacy and Security**
+
+* **NFR-03 Local Processing:** All video and audio analysis must occur client-side within the browser. No raw video or audio data shall be transmitted to external servers.
+* **NFR-04 Data Persistence:** User session history shall be stored in the chosen backend (Convex or Supabase) with Row Level Security (RLS) enabled, ensuring users can only access their own data.
+
+**4.3 Reliability**
+
+* **NFR-05 Error Handling:** The system shall gracefully handle camera or microphone permission denials by displaying a clear instruction guide to the user.
+
+**5. Potential Problems and Solutions**
+
+**5.1 Technical Risks**
+
+**Problem 1: Lighting Sensitivity**
+
+* *Issue:* MediaPipe Face Mesh may fail to detect iris landmarks accurately in low-light conditions or strong backlighting (e.g., a window behind the user), leading to false "No Eye Contact" alerts.
+* *Solution:* Implement a "Calibration Phase" at startup. The user will be asked to look at the center of the screen for 3 seconds. The system will capture the baseline lighting values and adjust the detection threshold accordingly for that specific session.
+
+**Problem 2: Browser Incompatibility**
+
+* *Issue:* The Web Speech API is experimental and has inconsistent support across Firefox and Safari. This could cause the "Filler Word" feature to fail completely for some users.
+* *Solution:* Implement strict feature detection. On load, the application will check for `window.webkitSpeechRecognition`. If not found, it will display a modal advising the user to switch to Google Chrome or Microsoft Edge for full functionality.
+
+**Problem 3: Audio Feedback Loop**
+
+* *Issue:* If the user is not wearing headphones, the microphone might pick up the system sounds (if any) or create an echo, interfering with the transcription accuracy.
+* *Solution:* Enforce a "Headphones Recommended" UI prompt. Additionally, implement software-based echo cancellation constraints when initializing the `navigator.mediaDevices.getUserMedia` audio stream.
+
+**5.2 User Experience (UX) Risks**
+
+**Problem 4: Cognitive Overload**
+
+* *Issue:* Receiving feedback on eye contact, posture, speed, and filler words simultaneously can overwhelm the user, causing them to perform worse due to anxiety.
+* *Solution:* Implement a "Focus Mode." Allow the user to select only one metric to track at a time (e.g., "Today I only want to work on Eye Contact"). Disable other alerts during this mode.
+
+**Problem 5: The "Uncanny Valley" Effect**
+
+* *Issue:* Users might over-correct based on the feedback, leading to robotic behavior (staring unblinkingly at the camera or sitting perfectly still like a statue).
+* *Solution:* Program "Grace Periods" into the logic. Do not penalize the user for looking away for less than 1.5 seconds (natural eye movement). Only trigger an alert if the deviation persists for longer than the natural threshold.
+
+**Problem 6: False Positives on Speech**
+
+* *Issue:* The speech-to-text engine might misinterpret words. For example, "some" might be heard as "um," causing the filler counter to increase incorrectly.
+* *Solution:* Use "Whole Word" matching logic with spacing checks (e.g., `" um "`) rather than substring matching. Additionally, integrate a confidence threshold; ignore transcriptions where the API reports a confidence score below 80 percent.
+
+**5.3 Business and Scalability Risks**
+
+**Problem 7: High Churn Rate**
+
+* *Issue:* Users may abandon the app once they successfully secure a job, limiting the Customer Lifetime Value (CLV).
+* *Solution:* Pivot the content strategy to include "Career Growth" modules. Introduce features for ongoing skills like "Salary Negotiation" and "Presentation Skills" to retain users after they are hired.
+
+**6. System Architecture Summary**
+
+This section outlines the chosen technology stack and the rationale for each component, ensuring a balance between performance, development speed, and scalability.
+
+| Component | Technology | Why this specific tool? |
+| --- | --- | --- |
+| **Framework** | **React + Vite (TypeScript)** | Faster setup than Next.js for a SPA. TypeScript is non-negotiable for handling complex JSON data from AI models and ensuring type safety across the application. |
+| **Vision (AI)** | **MediaPipe Tasks (JavaScript)** | **Crucial Change:** Runs entirely in the browser, NOT on a Python server. This provides 30+ FPS face tracking with 0ms network latency and zero server costs. |
+| **Audio (Live)** | **Web Speech API** | Built into Chrome. Free, instant, and efficient for the "Filler Word" counter. Requires no API keys. |
+| **Audio (Report)** | **OpenAI Whisper (via API)** | Used *only* for the post-session report. While too slow for live feedback, it is perfect for detailed "Sentiment Analysis" and "Grammar Correction" summaries. |
+| **State** | **Zustand** | Simpler than Redux. Acts as the global store to track `score`, `fillerCount`, `isSlouching`, and `recordingState` across components without prop drilling. |
+| **UI/Animations** | **Framer Motion** | Essential for smooth animations of the HUD meters. Prevents "glitchy" interface updates which erode user trust. |
+| **Backend** | **Convex (Primary)** / Supabase (Alt) | Convex is recommended for this hackathon stack as it offers a real-time database, strict TypeScript type safety, and API-less functions, significantly accelerating development speed. |
+
+**6.1 Development Note: React Strict Mode**
+
+* **The Gotcha:** In React 18+, `Strict Mode` mounts components twice during development. This causes MediaPipe and Webcam initialization to fire twice, potentially crashing the browser tab or showing double video feeds.
+* **The Fix:** Developers must disable Strict Mode in `main.tsx` or wrap the AI initialization logic in a `useRef` singleton pattern to ensure the model loads exactly once.
+
+**6.2 Backend Options Analysis**
+To allow flexibility during implementation, three backend options are defined:
+
+* **Option A: Convex (Recommended for Hackathon Speed)**
+* *Pros:* Zero-setup real-time database, end-to-end type safety (TypeScript), no manual API routing required.
+* *Cons:* Newer ecosystem than Firebase.
+
+
+* **Option B: Supabase (Recommended for SQL Requirements)**
+* *Pros:* Traditional PostgreSQL database, familiar SQL querying, strong authentication suite.
+* *Cons:* Requires manual schema management and API integration code.
+
+
+* **Option C: Firebase (Recommended for NoSQL)**
+* *Pros:* Industry standard for mobile apps, easy Google Auth integration.
+* *Cons:* Querying complex relational data can be difficult.
+
+
+
+**7. Data Schema & State Management**
+
+**7.1 Global State (Zustand Store)**
+The application state shall be managed via a single store interface to ensure consistency between the Analysis Engine and the UI.
+
+```typescript
+interface SyncState {
+  isRecording: boolean;
+  metrics: {
+    fillerCount: number;
+    wpm: number;
+    gazeOnCamera: boolean;
+    postureStatus: 'good' | 'slouch' | 'lean-back';
+  };
+  actions: {
+    startSession: () => void;
+    endSession: () => void;
+    incrementFiller: () => void;
+  }
+}
+
+```
+
+**7.2 Primary Database Schema (Convex / TypeScript)**
+If utilizing Convex, the schema is defined directly in TypeScript, ensuring type safety across the full stack.
+
+```typescript
+// convex/schema.ts
+export default defineSchema({
+  sessions: defineTable({
+    userId: v.string(),
+    durationSeconds: v.number(),
+    syncScore: v.number(), // 0-100
+    fillerCount: v.number(),
+    eyeContactPercentage: v.float64(),
+    createdAt: v.number(), // Unix timestamp
+  }).index("by_user", ["userId"]),
+});
+
+```
+
+**7.3 Alternative Database Schema (Supabase / SQL)**
+If utilizing Supabase, the schema is defined via SQL for the PostgreSQL instance.
+
+* **Table:** `sessions`
+* `id` (uuid, primary key)
+* `user_id` (foreign key to auth.users)
+* `duration_seconds` (integer)
+* `sync_score` (integer, 0-100)
+* `filler_count` (integer)
+* `eye_contact_percentage` (float)
+* `created_at` (timestamp)
+
+
+
+**8. Testing Strategy**
+
+**8.1 Unit Testing**
+
+* **Logic Tests:** Use **Vitest** to test the "Scoring Algorithm" (FR-12) to ensure the Sync-Score is calculated correctly based on inputs.
+* **Component Tests:** Use **React Testing Library** to ensure HUD components (e.g., the Red/Green light) render correctly based on state props.
+
+**8.2 Integration Testing**
+
+* **Browser Automation:** Use **Playwright** to simulate a user session. Since we cannot easily "fake" a webcam in CI/CD, these tests will focus on the UI flow: Login -> Dashboard -> Start Button -> End Session -> Report Page.

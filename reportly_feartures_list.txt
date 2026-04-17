@@ -1,0 +1,198 @@
+Let me think through this properly — not just the obvious features, but everything the system needs to function, retain users, and grow.
+
+---
+
+## Core Product Features
+
+**Authentication & Agency Management**
+- Agency registration with email verification
+- Email/password login with lockout after 5 failed attempts
+- Password reset flow
+- Agency profile — name, logo, brand color, subdomain
+- Subdomain-based multi-tenancy (`agency.reportly.in`)
+- Onboarding wizard (profile → first client → GA4 connect → preview)
+- Session management, secure logout, back-button prevention
+
+**Client Management**
+- Add, edit, soft-delete clients
+- Multiple report delivery emails per client
+- Configurable report day (1-28 of month)
+- Timezone per client
+- Client dashboard showing connection status, last sync, next report, confidence level
+- Plan limit enforcement (5 / 15 / 40 clients by plan)
+
+**Data Integrations**
+- Google Analytics 4 — OAuth connection with PKCE
+- GA4 property selection after OAuth
+- Connection health display (connected / disconnected / error / revoked)
+- Automatic token refresh 24h before expiry
+- Manual reconnect flow
+- Meta Ads (V2)
+- Google Ads (V2)
+- Google Search Console (V2)
+
+**Data Pipeline**
+- Automated monthly data fetch triggered by cron
+- Manual "run now" trigger from dashboard
+- Raw API response stored before any processing (immutable)
+- 4-check validation layer (null, zero-anomaly, spike detection, freshness)
+- Per-metric reliability classification (reliable / preliminary / unreliable)
+- Period-over-period delta calculation
+- Rate limit protection — per-client 23h cooldown, 429 backoff
+- Random ±6h job delay to prevent month-end spike
+
+**AI Narrative Engine**
+- Claude Haiku narrative generation from validated metrics
+- Versioned prompt templates
+- Output validation scan (speculative language rejection)
+- 30-second hard timeout with automatic fallback
+- Rule-based deterministic fallback engine
+- Confidence scoring per insight (High / Partial / Unverified)
+- Overall report confidence summary
+- Actionable next steps section — mandatory, minimum 2 items
+- Prompt version stored on every report (audit trail)
+
+**Agency Review & Approval**
+- Draft report view with full metrics and narrative
+- Editable rich-text narrative section
+- Confidence badges on every insight
+- Source labels on every metric card
+- Approve or reject workflow
+- Report locked after approval — no further edits
+- All edits stored in audit trail (before/after, editor, timestamp)
+
+**PDF Generation**
+- Puppeteer/Chromium PDF on GCP Cloud Run
+- Agency-branded header (logo, brand color)
+- Zero Reportly branding visible to client
+- Metric cards with current value, prior value, delta, source, freshness badge
+- Traffic source breakdown
+- Top pages table
+- AI or fallback narrative
+- Next steps section
+- Footer with data source, timestamp, version info
+- Graceful degradation — reduced complexity fallback → HTML fallback
+- Max 5MB PDF size
+
+**Report Templates & Customisation**
+- Standard template (MVP)
+- Agency-uploaded custom HTML templates (V2)
+- Logo upload (PNG/JPG/WebP, max 2MB, stored in GCP Cloud Storage)
+- Brand color picker
+- Template version stored on every report
+
+**Email Delivery**
+- Agency-branded sender via Resend
+- SPF + DKIM configured
+- PDF attached
+- 3-sentence summary in email body
+- Retry logic — 3 attempts (1min, 5min, 15min backoff)
+- Delivery status tracking (sent / delivered / opened / bounced / failed)
+- Manual resend button on failed deliveries
+- Email validation before send
+
+**Report History**
+- Full history per client
+- Status, confidence level, period
+- PDF download
+- Manual resend
+- 12-month minimum retention
+
+**Audit Trail**
+- Raw API response stored per report (immutable)
+- Validated metrics stored
+- AI prompt sent (full text + version)
+- AI response received
+- Output validation result
+- Every narrative edit (before/after, editor, timestamp)
+- Approval event (who, when)
+- Email delivery log
+- All pipeline failures with error context
+- Append-only — never deleted on production
+
+**Dead Letter Queue & Job Management**
+- Failed jobs moved to DLQ after all retries
+- Agency notified when report enters DLQ
+- Real-time job status in dashboard (queued → fetching → validating → generating → review_ready → approved → sent)
+- Polling every 5 seconds during active jobs
+
+---
+
+## Admin & Operations
+
+**Internal Admin Panel** (superadmin only, IP-allowlisted)
+- View all agencies, users, plans
+- Modify plan limits, roles, status
+- View and manage DLQ items
+- Re-trigger any failed report or job
+- Per-client log viewer (API calls, AI I/O, email delivery)
+- Force GA4 reconnect for any client
+- Feature flag management (toggle on/off)
+- Superadmin user management (create, revoke, delete)
+- Cascade delete with confirmation token
+
+**Feature Flags**
+- `ai-narrative` — disable to force rule-based only
+- `email-delivery` — generate PDFs without sending
+- `meta-integration` — disabled until V2
+- `pdf-charts` — disable to fall back to tables
+- DB-stored with env var override for local dev
+
+**Observability**
+- Structured logging via GCP Cloud Logging
+- All logs include report_id, agency_id, client_id, step
+- Token values never logged
+- Error surfacing in agency dashboard and admin panel
+- DLQ count, failed reports visible in admin
+
+---
+
+## Billing & Plans
+
+**Subscription Management**
+- Razorpay integration
+- Plans: Starter (₹1,499 / 5 clients), Growth (₹3,499 / 15 clients), Pro (₹6,999 / 40 clients), Enterprise (custom)
+- 14-day free trial on registration
+- Plan limit enforced on client creation
+- Dunning lifecycle — silent retry (0-3 days) → grace period warning (4-7 days) → read-only mode (8+ days)
+- Webhook handling for payment events
+- Upgrade / downgrade flow
+- Billing history page
+
+---
+
+## Security
+
+- `getUser()` on every protected server route (not `getSession()`)
+- Tenant isolation — subdomain verified against DB on every request
+- AES-256-CBC token encryption at repository layer
+- Service role never exposed to client-side code
+- Soft deletes everywhere — 90-day retention
+- Rate limiting on auth endpoints
+- Idempotency checks before every job enqueue
+- `proxy.ts` with `Cache-Control: no-store` on all protected routes
+- Nuclear logout — Clear-Site-Data header, all cookies expired
+- Admin routes IP-allowlisted
+
+---
+
+## V2 / V3 Roadmap (not MVP, but plan for in schema)
+
+- Meta Ads integration
+- Google Ads integration
+- Google Search Console integration
+- Weekly reports (currently monthly only)
+- Custom report templates (agency-uploaded)
+- Client-facing portal (client logs in to view their own reports)
+- Team member roles and permissions (currently admin only)
+- Slack / WhatsApp delivery
+- Multi-language reports
+- Cross-client benchmarking
+- Predictive analytics / budget recommendations
+- White-label mobile app
+
+---
+
+That's the complete feature surface. Some of these are day-one MVP, some are V2, some are V3 — but all of them need to be accounted for in the schema now so we're not doing destructive migrations later.
+
+Want to go through this and decide what's MVP vs V2 before we start the schema, or are you happy with the split as outlined?
